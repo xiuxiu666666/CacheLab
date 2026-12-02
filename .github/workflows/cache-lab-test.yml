@@ -1,0 +1,65 @@
+name: Cache Lab Test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/cache-lab-test.yml"
+      - "csim.c"
+      - "trans.c"
+      - "mul.c"
+      - "solver.c"
+      - "Makefile"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show environment
+        run: |
+          uname -a
+          gcc --version
+          make --version
+          python3 --version
+          if ! command -v valgrind >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y valgrind
+          fi
+          valgrind --version
+
+      - name: Build project
+        run: make clean && make
+
+      - name: Run complete Cache Lab evaluation
+        run: |
+          set -o pipefail
+          python3 driver.py -i 26303050101 2>&1 \
+            | tee "$RUNNER_TEMP/cache-lab-results.log"
+          {
+            echo "## Cache Lab 测试结果"
+            echo '```text'
+            cat "$RUNNER_TEMP/cache-lab-results.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload complete test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cache-lab-test-results
+          path: |
+            ${{ runner.temp }}/cache-lab-results.log
+            trace.f*
+            trace.m*
+            *.out.*
+            .csim_results
+            .marker
+          if-no-files-found: ignore
