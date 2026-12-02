@@ -22,6 +22,50 @@ int is_mul(int M, int N, int A[N][M], int B[M][N], int C[N][N]);
 char mul_submit_desc[] = "Multiply submission";
 void mul_submit(int M, int N, int A[N][M], int B[M][N], int C[N][N])
 {
+    /*
+     * Twelve partial sums plus four cached B values use all 16 allowed
+     * int locals.  Three output rows share each four-element slice of B.
+     */
+    int sum[3][4];
+    int b0, b1, b2, b3;
+
+    for (int i = 0; i < N; i += 3) {
+        for (int j = 0; j + 3 < N; j += 4) {
+            for (int r = 0; r < 3; ++r) {
+                for (int c = 0; c < 4; ++c)
+                    sum[r][c] = 0;
+            }
+
+            for (int k = 0; k < M; ++k) {
+                /* Load B first because its cache set may alias A's set. */
+                b0 = B[k][j];
+                b1 = B[k][j + 1];
+                b2 = B[k][j + 2];
+                b3 = B[k][j + 3];
+                for (int r = 0; r < 3 && i + r < N; ++r) {
+                    sum[r][0] += A[i + r][k] * b0;
+                    sum[r][1] += A[i + r][k] * b1;
+                    sum[r][2] += A[i + r][k] * b2;
+                    sum[r][3] += A[i + r][k] * b3;
+                }
+            }
+
+            for (int r = 0; r < 3 && i + r < N; ++r) {
+                for (int c = 0; c < 4; ++c)
+                    C[i + r][j + c] = sum[r][c];
+            }
+        }
+    }
+
+    /* Complete columns that do not fit in a four-column block. */
+    for (int i = 0; i < N; ++i) {
+        for (int j = N - N % 4; j < N; ++j) {
+            sum[0][0] = 0;
+            for (int k = 0; k < M; ++k)
+                sum[0][0] += A[i][k] * B[k][j];
+            C[i][j] = sum[0][0];
+        }
+    }
 }
 
 /*
@@ -43,24 +87,16 @@ void mul(int M, int N, int A[N][M], int B[M][N], int C[N][N])
 }
 
 /*
- * registerFunctions - This function registers your multiply functions
- *     with the driver. At runtime, the driver will evaluate each of the
- *     registered functions and summarize their performance. This is a
- *     handy way to experiment with different multiply strategies.
+ * registerFunctions - Register each multiply function with the driver.
  */
 void registerFunctions()
 {
-    /* Register your solution function */
     registerMulFunction(mul_submit, mul_submit_desc);
-
-    /* Register any additional multiply functions */
     registerMulFunction(mul, mul_desc);
 }
 
 /*
- * is_mul - This helper function checks if C is the product of A and B.
- *     You can check the correctness of your multiply by calling it
- *     before returning from the multiply function.
+ * is_mul - Check whether C is the product of A and B.
  */
 int is_mul(int M, int N, int A[N][M], int B[M][N], int C[N][N])
 {

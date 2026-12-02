@@ -49,7 +49,7 @@ static void usage(const char *prog)
 }
 
 /*
- * TODO: Simulate one data access at addr.
+ * Simulate one data access at addr.
  * Extract the set index and tag, then update the cache state and counters
  * for a hit, a miss, or a miss with an LRU eviction. An eviction also counts
  * as a miss. Handle s == 0 and s + b == 64 without shifting by 64 bits.
@@ -58,8 +58,53 @@ static void usage(const char *prog)
  */
 static void access_cache(uint64_t addr)
 {
-    (void)addr;
-    (void)tick;
+    /*
+     * Work with the block number instead of shifting addr by b directly:
+     * b may be 64, which would make the shift undefined.  s is at most 30,
+     * so forming both masks below is always safe in uint64_t.
+     */
+    uint64_t block = (b == 64) ? 0 : addr >> b;
+    uint64_t set_mask = (UINT64_C(1) << s) - 1;
+    uint64_t set = block & set_mask;
+    uint64_t tag = block >> s;
+    line_t *lines = cache + (size_t)set * (size_t)E;
+    int i;
+
+    tick++;
+    for (i = 0; i < E; i++) {
+        if (lines[i].valid && lines[i].tag == tag) {
+            lines[i].last_used = tick;
+            hits++;
+            if (verbose)
+                printf(" hit");
+            return;
+        }
+    }
+
+    misses++;
+    for (i = 0; i < E; i++) {
+        if (!lines[i].valid) {
+            lines[i].valid = 1;
+            lines[i].tag = tag;
+            lines[i].last_used = tick;
+            if (verbose)
+                printf(" miss");
+            return;
+        }
+    }
+
+    {
+        int victim = 0;
+        for (i = 1; i < E; i++) {
+            if (lines[i].last_used < lines[victim].last_used)
+                victim = i;
+        }
+        lines[victim].tag = tag;
+        lines[victim].last_used = tick;
+        evictions++;
+        if (verbose)
+            printf(" miss eviction");
+    }
 }
 
 /* replay - run every data access in the trace through the cache */
